@@ -38,6 +38,7 @@ public class QuestLevelController : MonoBehaviour
     private bool correctlyAnswered = false;
     private bool inOpening = true;
     private bool inEnding = false;   // showing the level's closing message before advancing
+    private int openingPage = 0;
 
     // Level 3 vegetation dropdown: option order maps 1:1 to these variables.
     static readonly CubeController.ZoneGraphVariable[] VegVars = {
@@ -68,15 +69,28 @@ public class QuestLevelController : MonoBehaviour
         ShowOpening();
     }
 
+    // Opening pages for the current level: the openingPages list, or the single legacy `opening` text.
+    System.Collections.Generic.List<string> GetOpeningPages()
+    {
+        var pages = new System.Collections.Generic.List<string>();
+        if (level == null || level.opening == null) return pages;
+        foreach (var p in level.opening)
+            if (!string.IsNullOrWhiteSpace(p)) pages.Add(p);
+        return pages;
+    }
+
     void ShowOpening()
     {
         if (titleText != null && level != null) titleText.text = level.title;
+        openingPage = 0;
         inOpening = true;
         inEnding = false;
         if (openingText != null)
         {
             openingText.gameObject.SetActive(true);
-            if (level != null) openingText.text = level.opening;
+            // if (level != null) openingText.text = level.opening;
+            var pages = GetOpeningPages();
+            openingText.text = (pages.Count > 0) ? pages[0] : "";
         }
         if (graph != null) graph.SetSuppressed(true);
 
@@ -264,39 +278,57 @@ public class QuestLevelController : MonoBehaviour
 
     public void OnNext()   // wire to Next button's OnClick
     {
-    if (inOpening)
+        // if (inOpening)
+        // {
+        //     inOpening = false;
+        //     if (openingText != null) openingText.gameObject.SetActive(false);
+        //     if (questionText != null) questionText.gameObject.SetActive(true);
+        //     if (graph != null) graph.SetSuppressed(false);   // show graph once questions start
+        //     ShowQuestion(0);
+        //     return;
+        // }
+        if (inOpening)
+        {
+            var pages = GetOpeningPages();
+            if (openingPage + 1 < pages.Count)   // more opening pages: show the next one
             {
-                inOpening = false;
-                if (openingText != null) openingText.gameObject.SetActive(false);
-                if (questionText != null) questionText.gameObject.SetActive(true);
-                if (graph != null) graph.SetSuppressed(false);   // show graph once questions start
-                ShowQuestion(0);
+                openingPage++;
+                if (openingText != null) openingText.text = pages[openingPage];
+                RebuildPanelLayout();
                 return;
             }
 
-            if (inEnding)   // Next pressed on the closing message -> advance to the next level
-            {
-                inEnding = false;
-                AdvanceLevel();
-                return;
-            }
+            inOpening = false;
+            if (openingText != null) openingText.gameObject.SetActive(false);
+            if (questionText != null) questionText.gameObject.SetActive(true);
+            if (graph != null) graph.SetSuppressed(false);   // show graph once questions start
+            ShowQuestion(0);
+            return;
+        }
 
-            if (!correctlyAnswered)
-            {
-                var q = level.questions[idx];
-                if (q.graphSelect) { CheckGraphAnswer(); return; }
-                if (q.textInput)
-                {
-                    if (answerInput == null || string.IsNullOrWhiteSpace(answerInput.text)) return;   // need a non-empty answer
-                    correctlyAnswered = true;   // accept any non-empty answer for now (grading decided after the meeting)
-                    // fall through to advance to the next question
-                }
-                else return;   // multiple-choice: must click the correct option first
-            }
+        if (inEnding)   // Next pressed on the closing message -> advance to the next level
+        {
+            inEnding = false;
+            AdvanceLevel();
+            return;
+        }
 
-            if (idx + 1 < level.questions.Count) ShowQuestion(idx + 1);
-            else if (!string.IsNullOrEmpty(level.ending)) ShowEnding();
-            else AdvanceLevel();
+        if (!correctlyAnswered)
+        {
+            var q = level.questions[idx];
+            if (q.graphSelect) { CheckGraphAnswer(); return; }
+            if (q.textInput)
+            {
+                if (answerInput == null || string.IsNullOrWhiteSpace(answerInput.text)) return;   // need a non-empty answer
+                correctlyAnswered = true;   // accept any non-empty answer for now (grading decided after the meeting)
+                // fall through to advance to the next question
+            }
+            else return;   // multiple-choice: must click the correct option first
+        }
+
+        if (idx + 1 < level.questions.Count) ShowQuestion(idx + 1);
+        else if (!string.IsNullOrEmpty(level.ending)) ShowEnding();
+        else AdvanceLevel();
     }
 
     // Closing message for the level (reuses the opening text block). Next then advances.

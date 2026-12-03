@@ -260,6 +260,15 @@ public class CubeController_CCV3 : CubeController
         UpdateVegetationFromData();        // empty cube (first grow / side cube) -> full grow
     }
 
+    // Central coast timeline jum: rebuild from the jump target's data, then resync the ind_died cursor
+    public override void RebuildVegetationAtTime(int newTimeIdx)
+    {
+        timeIdx = newTimeIdx;
+        base.RebuildVegetationAtTime(newTimeIdx);
+        RefreshFromDataKeepVegetation();
+    }
+
+
     // Streamflow (mapped into StreamHeight) at which the channel is exactly bankfull. Per-cube in the
     // Inspector: a zone stream (e.g. CubeF/Riparian) runs ~10x the aggregate's streamflow, so they need
     // different thresholds. Units follow the data: raw streamflow if FluxScale is 1, x1000 if FluxScale is 1000.

@@ -2616,12 +2616,12 @@ public class GameController : MonoBehaviour
         {
             if (cube.simulationOn)
             {
-                cube.UpdateVegetationFromData();
+                cube.RebuildVegetationAtTime(timeIdx);
             }
         }
 
-        aggregateCubeController.UpdateVegetationFromData();
-        aggregateSideCubeController.UpdateVegetationFromData();
+        aggregateCubeController.RebuildVegetationAtTime(timeIdx);
+        aggregateSideCubeController.RebuildVegetationAtTime(timeIdx);
         landscapeController.ResetBurntState();
         landscapeController.UpdateLandscape(timeIdx, GetCurrentYear(), GetCurrentMonth(), GetCurrentDayInMonth(), timeStep, pausedAuto);
     }

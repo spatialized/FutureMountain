@@ -1927,6 +1927,15 @@ public class CubeController : MonoBehaviour
         initialGrowthDone = true;   // so the other startup path won't reset+regrow (the flash)
     }
 
+    // Timeline jump: rebuild this cube's vegetation for the new time. The startup-flash guard in
+    // UpdateVegetationFromData (initialGrowthDone) must only protect the opening, not timeline jumps,
+    // so clear it first. This is the original (pre-guard) jump behaviour, so BigCreek is restored too.
+    public virtual void RebuildVegetationAtTime(int newTimeIdx)
+    {
+        initialGrowthDone = false;
+        UpdateVegetationFromData();
+    }
+    
     // Central Coast: switch to newly loaded data WITHOUT destroying the existing stand (mid-play scenario
     // reload). Resync the ind_died cursor to "now" so the new scenario's past deaths aren't flushed onto
     // the existing trees in one go. Not called by BigCreek.

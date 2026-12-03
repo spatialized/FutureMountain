@@ -20,37 +20,29 @@ MonoBehaviour:
   graphSelectable: 1
   allowSideBySide: 0
   allowDifferentCubes: 0
-  opening: 'Welcome to Future Mountain Quest Learning. Take a few minutes and explore.
-    Press begin quest when ready.
-
-
-    This scroll contains relevant information,
-    it will have a list of ongoing terms that may be useful during your journey through
-    Future Mountain. Please open before looking at Level 1.'
+  opening:
+  - Welcome to Future Mountain Quest Learning. Take a few minutes and explore. Press
+    begin quest when ready.
+  - This scroll contains relevant information, it will have a list of ongoing terms
+    that may be useful during your journey through Future Mountain. Please open before
+    looking at Level 1.
+  - "Explore climate characteristics in each of the climate scenarios by selecting
+    the appropriate precipitation, min/max temperature, wind, and relative humidity
+    value for the listed prompts. You will then repeat this process across the three
+    climate scenarios.\u201D\r\n\r\n\u201CUsing the quest panel, alternate between
+    each of the 3 climate scenarios and complete the following tasks/questions:"
   ending: You have successfully demonstrated your ability to navigate through different
     climate scenarios & variables. Next, explore level two, where you will learn
     more about different climate scenarios!
   defaultOptions: []
   questions:
-  - prompt: "Explore climate characteristics in each of the climate scenarios by
-      selecting the appropriate precipitation, min/max temperature, wind, and relative
-      humidity value for the listed prompts. You will then repeat this process across
-      the three climate scenarios.\u201D\r\n\r\nUsing the quest panel, alternate
-      between each of the 3 climate scenarios and complete the following tasks/questions:"
-    options: []
-    correctIndex: 0
-    graphSelect: 1
-    correctYearsByScenario: []
-    textInput: 0
   - prompt: Rainfall determines whether a year is dry or wet. Using the precipitation
       graph, select what years you would think are a wet year?
     options: []
     correctIndex: 0
     graphSelect: 1
     correctYearsByScenario:
-    - years: 02000000
-    - years: 02000000
-    - years: 02000000
+    - years: 01000000
     textInput: 0
   - prompt: Using the precipitation graph, now select what you would think is a dry
       year?
@@ -58,18 +50,18 @@ MonoBehaviour:
     correctIndex: 0
     graphSelect: 1
     correctYearsByScenario:
-    - years: 01000000070000000d0000001a0000001f00000027000000
-    - years: 06000000150000001b0000001e0000001f00000026000000
-    - years: 0100000004000000170000001f00000026000000
+    - years: 01000000
+    - years: 01000000
+    - years: 01000000
     textInput: 0
-  - prompt: 'A drought is categorized as 2+ years of dryness. Based on what you chose
-      to be a "dry year", when would you expect there to be a drought? (hint: ensure
-      you are clicking on at least two years)'
+  - prompt: "A drought is categorized as 2+ years of dryness. Based on what you chose
+      to be a \u201Cdry year\u201D, when would you expect there to be a drought?
+      (hint: ensure you are clicking on at least two years)"
     options: []
     correctIndex: 0
     graphSelect: 1
     correctYearsByScenario:
-    - years: 07000000080000002700000028000000
-    - years: 1e0000001f00000020000000
-    - years: 0d0000000e0000002500000026000000
+    - years: 01000000
+    - years: 01000000
+    - years: 01000000
     textInput: 0

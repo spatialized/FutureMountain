@@ -20,13 +20,14 @@ MonoBehaviour:
   graphSelectable: 0
   allowSideBySide: 0
   allowDifferentCubes: 0
-  opening: "Maybe add a message: climate scenarios are important when modeling ecosystems
-    because \u2026 this gives context but also a little introduction as this level
-    currently does not have one. Explore the different climate variables in the quest
-    panel and watch how they change over time. Based on the three descriptions and
-    your observations, select the climate scenario name you think best represents
-    the type of data you are seeing. When you are ready, press \u201Ccontinue to
-    questions\u201D in the quest panel."
+  opening:
+  - "Click through the definition for each of the climate scenarios within the scroll
+    at the [x] part of the screen. Why do we have multiple climate scenarios? Climate
+    models, are our best tools for predicting what the global climate will look like
+    in the future, and how that compares with past climate. Looking at multiple climate
+    models helps us consider a range of possible future scenarios  Doing so helps
+    us to manage uncertainty about how people\u2019s actions and global patterns
+    might affect local climates."
   ending: "That is correct. WRF\u2019s climate scenario is different from the others
     because the WRF model better captures local microclimate differences by using
     smaller spatial resolution than the other climate scenarios."

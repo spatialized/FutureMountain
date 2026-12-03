@@ -34,7 +34,7 @@ public class QuestLevelData : ScriptableObject
     public bool graphSelectable = false;   // Quest: can the player click the graph to pick answers (hover tooltip stays on either way)
     public bool allowSideBySide = true;   // mode 2: same cube in different scenarios (CC V3)
     public bool allowDifferentCubes = true;   // mode 1: different cubes in the same scenario (CC V3)
-    [TextArea] public string opening;
+    [TextArea] public List<string> opening;
     [TextArea] public string ending;    // shown after the last question is answered, before advancing to the next level
     public string[] defaultOptions;     // L3: North / South / High / Low / Riparian
     public List<QuestQuestion> questions;

@@ -20,10 +20,20 @@ MonoBehaviour:
   graphSelectable: 0
   allowSideBySide: 0
   allowDifferentCubes: 0
-  opening: Looking at climate can only do so much to explain ecosystem processes
-    and wildfire risk. Another important factor to consider is vegetation, and how
-    that couples with climate in different locations to create differences in vegetation
-    cover, vegetation behavior, and vegetation response to fire.
+  opening:
+  - "Looking at climate is only part of how we understand wildfire risk. Another
+    important factor to consider is vegetation- the species, how quickly it grows,
+    its biomass (\u201Chow much of it there is\u201D), its height, its response to
+    climate, and how much water its roots can \u201Csee\u201D.  We also want to know
+    how local climate patterns influence vegetation in different locations.  Spatial
+    differences, vegetation responses to climate, and vegetation response to fire
+    are all part of understanding the ecosystems we live in and future wildfire risk."
+  - "Within FM there are 5 cubes: high elevation, low elevation, a north-facing cube,
+    south-facing cube, and a riparian cube. Tap on each to explore some of the following
+    characteristics while keeping note of:\r\nBiomass (its growth and loss) \r\nPlant
+    organic matter production\r\nVegetation height \r\nVegetation water access \r\nRain
+    accumulation \r\nRespiration\r\nTranspiration\r\nTypes of vegetation and structures
+    \r\n\r\nClick on the \"Next\" when ready to answer questions in order to proceed."
   ending: 
   defaultOptions:
   - North
