@@ -314,6 +314,22 @@ public class SERI_FireManager : MonoBehaviour
         StartTrackedCoroutine(WaitToStopBurning(fireLengthInSec)); // Added 12/24/24 to fix bug in SBS cube where fire keeps going
     }
 
+    // Burn area for the next ignition, forwarded to every grid. null = whole grid (original behaviour)
+    public void SetBurnMask(bool[,] mask)
+    {
+        if(fireGrids == null) return;
+        foreach (SERI_FireGrid grid in fireGrids)
+            if (grid != null)
+                grid.SetBurnMask(mask);      
+    }
+
+    public void SetFirePool(GameObjectPool pool)
+    {
+        if (fireGrids == null) return;
+        foreach (SERI_FireGrid grid in fireGrids)
+            if (grid != null) grid.SetFirePool(pool);
+    }
+
     private void StartBurning()
     {
         burning = true;

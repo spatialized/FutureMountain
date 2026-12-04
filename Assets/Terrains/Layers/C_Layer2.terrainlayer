@@ -7,8 +7,8 @@ TerrainLayer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: C_Layer2
-  m_DiffuseTexture: {fileID: 2800000, guid: b62e87438aa1a47d8b13f1a46d7da2bd, type: 3}
-  m_NormalMapTexture: {fileID: 2800000, guid: e33155f70521d4cc28d0711e1adc52a9, type: 3}
+  m_DiffuseTexture: {fileID: 2800000, guid: 6cd866245d6e04149bf0fcbc25b6eaaf, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: 4b3a89a0c2deb471d8b7c81548b8ae42, type: 3}
   m_MaskMapTexture: {fileID: 0}
   m_TileSize: {x: 15, y: 15}
   m_TileOffset: {x: 0, y: 0}
@@ -20,3 +20,4 @@ TerrainLayer:
   m_DiffuseRemapMax: {x: 1, y: 1, z: 1, w: 1}
   m_MaskMapRemapMin: {x: 0, y: 0, z: 0, w: 0}
   m_MaskMapRemapMax: {x: 1, y: 1, z: 1, w: 1}
+  m_SmoothnessSource: 1

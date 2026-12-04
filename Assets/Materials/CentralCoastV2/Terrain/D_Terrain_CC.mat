@@ -20,7 +20,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Ground_Burn_Test
+  m_Name: D_Terrain_CC
   m_Shader: {fileID: -6465566751694194690, guid: 8774d9f1fa37c0440a0675712d1e4153,
     type: 3}
   m_Parent: {fileID: 0}

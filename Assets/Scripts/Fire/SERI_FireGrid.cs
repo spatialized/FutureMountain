@@ -19,6 +19,7 @@ public class SERI_FireGrid : MonoBehaviour
     // Debugging
     private bool debug = false;
     float fireLength = 0f;          // Debugging
+    private GameObjectPool firePoolOverride = null; // optional pool for the next fire
 
     #region Fields
     // States
@@ -42,6 +43,7 @@ public class SERI_FireGrid : MonoBehaviour
     private Vector2 startPoint;                                 // Fire start point
 
     List<SERI_FireCell> fireCellsList = new List<SERI_FireCell>();  // List of cells in fire
+    private bool[,] burnMask = null;
     List<FireDataPoint> activePointsList;
     FireDataPointCollection[,] activePointsGrid;                // Used in data-controlled fire
 
@@ -152,7 +154,6 @@ public class SERI_FireGrid : MonoBehaviour
 
         initialized = true;
     }
-
     /// <summary>
     /// Build a grid in a single frame
     /// </summary>
@@ -321,6 +322,7 @@ public class SERI_FireGrid : MonoBehaviour
     /// <param name="size"></param>
     /// <param name="fireLengthInFrames"></param>
     /// <returns></returns>
+
     private IEnumerator WaitToBurnCell(SERI_FireCell cell, float waitSec, float fuelAmount, float combustionRate)
     {
         if (debug)
@@ -465,12 +467,16 @@ public class SERI_FireGrid : MonoBehaviour
         {
             if (cell.IsDisabled())
                 continue;
+            
+            if (!InBurnMask(cell))
+                continue;
 
             cell.gameObject.SetActive(true);       // TESTING
 
             if (immediateFire)
             {
-                cell.Ignite(pooler, false, fuelAmount, combustionRate);
+                // cell.Ignite(pooler, false, fuelAmount, combustionRate);
+                cell.Ignite(firePoolOverride !=null ? firePoolOverride : pooler, false, fuelAmount, combustionRate);
             }
             else
             {
@@ -763,5 +769,27 @@ public class SERI_FireGrid : MonoBehaviour
         Vector3 adjusted = position - terrain.GetPosition();
         return adjusted;
     }
+
+    // Set the burn area for the next ignition. null restores the original whole-grid fire.
+    public void SetBurnMask(bool[,] mask)
+    {
+        burnMask = mask;
+    }
+
+    // Use a different flame pool for the next ignition. null restores the default pool.
+    public void SetFirePool(GameObjectPool pool)
+    {
+        firePoolOverride = pool;
+    }
+    // Whether this cell is inside the current burn area (always true whne no mask is set).
+    private bool InBurnMask(SERI_FireCell cell)
+    {
+        if (burnMask == null) return true;
+        int x = (int)cell.gridLocation.x;
+        int y = (int)cell.gridLocation.y;
+        if (x < 0 || x >= burnMask.GetLength(0) || y < 0 || y >= burnMask.GetLength(1)) return false;
+        return burnMask[x, y];
+    }
+
     #endregion
 }

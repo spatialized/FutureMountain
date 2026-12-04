@@ -64,7 +64,7 @@ public class WebManager : MonoBehaviour
     // Cube time-series is read-only for the session so a hit is always valid.
     // Keyed by the scenario prefix so Central Coast and BigCreek never share entries
     private readonly Dictionary<string, string> cubeDataCache = new Dictionary<string, string>();
-    private static bool debugCache = true; //TEMP: logs hits/misses; set false once verified
+    private static bool debugCache = false; // set true to log cache hits/misses
 
     private string CubeDataCacheKey(int patchId, int warmingIdx)
     {

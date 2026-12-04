@@ -99,12 +99,6 @@ public class CubeController_CCV3 : CubeController
     // Map this step's data to 0..1 cover values (normalized by this cube's own data range) plus the burn scar.
     private void UpdateTerrainCoverFromData()
     {
-         if (name == "CubeF" && timeIdx % 50 == 0)   // TEMP: aggregate only, every 50 steps
-          {
-              CubeData dbg = GetDataRow(timeIdx);
-              Debug.Log($"[COVER-A] t={timeIdx} test={terrainCoverTest} leafCU={LeafCarbonUnder:F3}/{LeafCarbonUnderDataMax:F3} " +
-                        $"litter={Litter:F3}/{LitterDataMax:F3} burn={(dbg != null ? dbg.burn : -1):F1} fire={(dbg != null ? dbg.fire : -1):F1}");
-          }
         if (terrainCoverTest) return;   // Inspector sliders win while testing
 
         float grassMax  = LeafCarbonUnderDataMax;
@@ -152,6 +146,10 @@ public class CubeController_CCV3 : CubeController
     }
 
      // ----- Fire severity (big / small) -----
+    [Header("Burn area (aggregate)")]
+    [Range(0f, 1f)] public float minBurnFraction = 0.05f;   // smallest visible burned share of the grid
+    public float burnEdgeNoise = 2f;                        // cells of randomness on the patch edge
+    protected bool[,] currentBurnMap;                       // burn area of the latest fire (later: scar + trees)
     [Header("Fire severity")]
     public float minFireBurn = 1f;             // below this burn value there is no visible fire
     public float zoneBigFireBurn = 20f;        // zone: burn >= this is a big fire
@@ -159,16 +157,34 @@ public class CubeController_CCV3 : CubeController
     public int severityLookaheadSteps = 60;    // how far ahead to scan for the end of this fire
 
     [Header("Small fire")]
-    public GameObject smallFirePrefab;         // Fire_Unlit_Small
-    public int smallFireCount = 8;             // flames scattered over the terrain
-    public float smallFireSeconds = 4f;        // how long the small flames stay
-    private float smallFireEndTime = -1f;
+    public GameObject smallFirePrefab;         // Fire_Unlit_Small, burned by the fire grid
+    public int smallFirePoolSize = 300;        // flames kept ready (>= burning cells x flames per cell)
+    private GameObjectPool smallFirePool;      // second pool, created on the first small fire
+    // // Classify the fire starting after fireTimeIdx by the largest burn value while it lasts.
+    // public override FireSeverity GetFireSeverity(int fireTimeIdx)
+    // {
+    //     float maxBurn = 0f;
+    //     bool anyFire = false;
+    //     for (int i = 1; i <= severityLookaheadSteps; i++)
+    //     {
+    //         CubeData row = GetDataRow(fireTimeIdx + i);
+    //         if (row == null) break;
+    //         bool burning = isAggregate ? row.burn >= minFireBurn : row.fire > 0f;
+    //         if (!burning) break;                      // this fire has ended
+    //         anyFire = true;
+    //         maxBurn = Mathf.Max(maxBurn, row.burn);
+    //     }
 
-    // Classify the fire starting after fireTimeIdx by the largest burn value while it lasts.
-    public override FireSeverity GetFireSeverity(int fireTimeIdx)
+    //     if (!anyFire || maxBurn < minFireBurn) return FireSeverity.None;
+    //     float bigThreshold = isAggregate ? aggregateBigFireBurn : zoneBigFireBurn;
+    //     return maxBurn >= bigThreshold ? FireSeverity.Big : FireSeverity.Small;
+    // }
+
+    // Largest burn value over the fire that starts after fireTimeIdx (scans until the fire ends).
+    private float MaxBurnOfFire(int fireTimeIdx, out bool anyFire)
     {
         float maxBurn = 0f;
-        bool anyFire = false;
+        anyFire = false;
         for (int i = 1; i <= severityLookaheadSteps; i++)
         {
             CubeData row = GetDataRow(fireTimeIdx + i);
@@ -178,7 +194,13 @@ public class CubeController_CCV3 : CubeController
             anyFire = true;
             maxBurn = Mathf.Max(maxBurn, row.burn);
         }
+        return maxBurn;
+    }
 
+    // Classify the fire starting after fireTimeIdx by its largest burn value.
+    public override FireSeverity GetFireSeverity(int fireTimeIdx)
+    {
+        float maxBurn = MaxBurnOfFire(fireTimeIdx, out bool anyFire);
         if (!anyFire || maxBurn < minFireBurn) return FireSeverity.None;
         float bigThreshold = isAggregate ? aggregateBigFireBurn : zoneBigFireBurn;
         return maxBurn >= bigThreshold ? FireSeverity.Big : FireSeverity.Small;
@@ -186,27 +208,96 @@ public class CubeController_CCV3 : CubeController
 
     // Small fire: scatter a few small flames over this cube's terrain for a few seconds.
     // No fire grid, no tree ignition (deaths still follow ind_died), terrain scar comes from the shader.
-    public override void IgniteSmallFire(int fireTimeIdx)
+    // public override void IgniteSmallFire(int fireTimeIdx)
+    // {
+    //     if (smallFirePrefab == null || terrain == null) return;
+    //     if (!terrain.gameObject.activeInHierarchy) return;   // cube hidden
+    //     if (Time.time < smallFireEndTime) return;           // already showing one
+
+    //     smallFireEndTime = Time.time + smallFireSeconds;
+    //     Vector3 origin = terrain.GetPosition();
+    //     Vector3 size = terrain.terrainData.size;
+
+    //     for (int i = 0; i < smallFireCount; i++)
+    //     {
+    //         Vector3 p = origin + new Vector3(Random.Range(0.15f, 0.85f) * size.x, 0f,
+    //                                         Random.Range(0.15f, 0.85f) * size.z);
+    //         p.y = terrain.SampleHeight(p) + origin.y;
+    //         GameObject flame = Instantiate(smallFirePrefab, p, Quaternion.identity, terrain.transform);
+    //         // Fire cell prefabs switch their particles off on enable; ignite them like the fire grid does.
+    //         SERI_FireVisualManager visual = flame.GetComponentInChildren<SERI_FireVisualManager>();
+    //         if (visual != null) visual.SetIgnitionState();
+    //         Destroy(flame, smallFireSeconds);
+    //     }
+    // }
+
+    // Aggregate: burn pctWS_burned % of the grid as one patch. Zone: whole cube (no mask).
+    // Small fire: swap in the small flame pool. Aggregate: burn pctWS_burned % of the grid as one patch.
+    // Zone: whole cube (no mask).
+    protected override void PrepareFireArea(int fireTimeIdx, bool smallFire)
     {
-        if (smallFirePrefab == null || terrain == null) return;
-        if (!terrain.gameObject.activeInHierarchy) return;   // cube hidden
-        if (Time.time < smallFireEndTime) return;           // already showing one
+        SERI_FireManager fm = FireManager;
+        if (fm == null) return;
 
-        smallFireEndTime = Time.time + smallFireSeconds;
-        Vector3 origin = terrain.GetPosition();
-        Vector3 size = terrain.terrainData.size;
+        fm.SetFirePool(smallFire ? GetSmallFirePool() : null);   // null = the cube's normal flame pool
 
-        for (int i = 0; i < smallFireCount; i++)
+        if (!isAggregate)
         {
-            Vector3 p = origin + new Vector3(Random.Range(0.15f, 0.85f) * size.x, 0f,
-                                            Random.Range(0.15f, 0.85f) * size.z);
-            p.y = terrain.SampleHeight(p) + origin.y;
-            GameObject flame = Instantiate(smallFirePrefab, p, Quaternion.identity, terrain.transform);
-            // Fire cell prefabs switch their particles off on enable; ignite them like the fire grid does.
-            SERI_FireVisualManager visual = flame.GetComponentInChildren<SERI_FireVisualManager>();
-            if (visual != null) visual.SetIgnitionState();
-            Destroy(flame, smallFireSeconds);
+            currentBurnMap = null;
+            fm.SetBurnMask(null);                 // zone cubes burn their whole area
+            return;
         }
+
+        float maxBurn = MaxBurnOfFire(fireTimeIdx, out bool anyFire);
+        float fraction = Mathf.Max(minBurnFraction, Mathf.Clamp01(maxBurn / 100f));   // pctWS_burned is a percent
+        currentBurnMap = BuildBurnMap(fm.GetGridWidth(), fm.GetGridHeight(), fraction, BurnMapSeed(fireTimeIdx));
+        fm.SetBurnMask(currentBurnMap);
+    }
+
+    // Second flame pool holding the small fire prefab, created the first time a small fire burns.
+    private GameObjectPool GetSmallFirePool()
+    {
+        if (smallFirePool == null && smallFirePrefab != null)
+        {
+            GameObject holder = new GameObject("SmallFirePool");
+            holder.transform.SetParent(transform, false);
+            smallFirePool = holder.AddComponent<GameObjectPool>();
+            smallFirePool.objectPool = holder;              // idle flames wait under this object
+            smallFirePool.amountToPool = smallFirePoolSize;
+            smallFirePool.Initialize(smallFirePrefab);
+        }
+        return smallFirePool;   // null (no prefab assigned) -> grid keeps the normal pool
+    }
+
+    // Same fire -> same seed, so scrubbing the timeline always shows the same burn area.
+    private int BurnMapSeed(int fireTimeIdx)
+    {
+        unchecked { return patchID * 73856093 ^ fireTimeIdx * 19349663; }
+    }
+
+    // One contiguous patch: rank cells by distance from a seeded ignition cell (plus a little seeded noise
+    // for a natural edge) and take the closest `fraction` of them.
+    private bool[,] BuildBurnMap(int width, int height, float fraction, int seed)
+    {
+        bool[,] map = new bool[width, height];
+        int target = Mathf.Clamp(Mathf.RoundToInt(width * height * fraction), 0, width * height);
+        if (target == 0) return map;
+
+        System.Random rng = new System.Random(seed);
+        int cx = rng.Next(width), cy = rng.Next(height);
+
+        List<(float key, int x, int y)> cells = new List<(float, int, int)>(width * height);
+        for (int x = 0; x < width; x++)
+            for (int y = 0; y < height; y++)
+            {
+                float dist = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                cells.Add((dist + (float)rng.NextDouble() * burnEdgeNoise, x, y));
+            }
+        cells.Sort((a, b) => a.key.CompareTo(b.key));
+
+        for (int i = 0; i < target; i++)
+            map[cells[i].x, cells[i].y] = true;
+        return map;
     }
 
     //TEMP test hook: push the Inspector values to the terrain every frame so we can tweak them in play mode.

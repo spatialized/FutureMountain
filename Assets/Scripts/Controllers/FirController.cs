@@ -9,7 +9,6 @@ using System;
 /// </summary>
 public class FirController : TreeController
 {
-    private static int lastKillLogFrame = -1;   // TEMP: kill diagnostics (remove after)
     /* General */
     public bool destroyed = false;
     /* Death animation (Central Coast) — off by default so BigCreek firs keep their original behaviour */
@@ -98,14 +97,33 @@ public class FirController : TreeController
         //Assert.IsNotNull(rigidBody);
         //rigidBody.isKinematic = true;
 
-        /* Position at terrain height */
-        var xPos = transform.localPosition.x;
-        var yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset;
-        if (isAggregate)
-            yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset - 1f;       // -- TEMP.
-        var zPos = transform.localPosition.z;
+        // /* Position at terrain height */
+        // var xPos = transform.localPosition.x;
+        // var yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset;
+        // if (isAggregate)
+        //     yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset - 1f;       // -- TEMP.
+        // var zPos = transform.localPosition.z;
 
-        transform.localPosition = new Vector3(xPos, yPos, zPos);
+        // transform.localPosition = new Vector3(xPos, yPos, zPos);
+        /* Position at terrain height */
+        if (settings != null && settings.apiProfile == ScenarioApiProfile.CentralCoastV3)
+        {
+            // CC: snap in world space. Terrain ignores its parents' scale, so a local-space offset
+            // (and the fixed TreeHeightOffset) drifts on scaled cubes and reshaped terrain.
+            Vector3 p = transform.position;
+            p.y = cubeTerrain.SampleHeight(p) + cubeTerrain.GetPosition().y;
+            transform.position = p;
+        }
+        else
+        {
+            var xPos = transform.localPosition.x;
+            var yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset;
+            if (isAggregate)
+                yPos = cubeTerrain.SampleHeight(transform.position) + settings.TreeHeightOffset - 1f;       // --TEMP.
+            var zPos = transform.localPosition.z;
+
+            transform.localPosition = new Vector3(xPos, yPos, zPos);
+        }
 
         //gameObject.SetActive(false);
         dying = false;
@@ -315,17 +333,6 @@ public class FirController : TreeController
     public void Kill(bool immediate)
     {
         //Debug.Log(name + ".Kill()... alive? " + alive + " immediate:" + immediate);
-        // TEMP: log the first aggregate-tree kill of each frame with its caller (remove after)
-          if (Time.frameCount != lastKillLogFrame)
-          {
-              CubeController cc = GetComponentInParent<CubeController>();
-              if (cc != null && cc.isAggregate)
-              {
-                  lastKillLogFrame = Time.frameCount;
-                  Debug.Log($"[KILL] {cc.name} {name} alive={IsAlive()} frame={Time.frameCount}\n{System.Environment.StackTrace}");
-              }
-          }
-
         if (IsAlive())
         {
             StopParticles();

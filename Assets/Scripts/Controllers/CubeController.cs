@@ -106,6 +106,7 @@ public class CubeController : MonoBehaviour
 
     private GameObjectPool pooler;
     private SERI_FireManager fireManager;                                   // Fire Manager
+    protected SERI_FireManager FireManager => fireManager; //read-only access ofr subcllasses (CC burn area)
     public Vector3 fireGridCenterLocation = new Vector3(24f, 0f, 0f);             // Fire grid center offset — per-cube in Inspector; scale with cube size. Default tuned for 50m.
 
     private SERI_FireGrid fireGrid;              // Current fire grid
@@ -1904,9 +1905,6 @@ public class CubeController : MonoBehaviour
     /// </summary>
     public void UpdateVegetationFromData()
     {
-        // TEMP: find who resets the aggregate (remove after)
-        if (isAggregate)
-            Debug.Log($"[RESET] {name} UpdateVegetationFromData timeIdx={timeIdx}\n{System.Environment.StackTrace}");
 
         if (!simulationOn)
             return;
@@ -1935,7 +1933,7 @@ public class CubeController : MonoBehaviour
         initialGrowthDone = false;
         UpdateVegetationFromData();
     }
-    
+
     // Central Coast: switch to newly loaded data WITHOUT destroying the existing stand (mid-play scenario
     // reload). Resync the ind_died cursor to "now" so the new scenario's past deaths aren't flushed onto
     // the existing trees in one go. Not called by BigCreek.
@@ -4148,11 +4146,17 @@ public class CubeController : MonoBehaviour
 
     #region Fire
     /// <summary>
+    
+    // Called right before the ground fire ignites. Based doesn't actually ignite the fire, but sets up the vegetation to die from fire and then calls the fire manager to ignite the terrain.
+    //CCV3 limits the affregate cube fire to a data-driven burn area.
+    protected virtual void PrepareFireArea(int fireTimeIdx, bool smallFire) {}
+
     /// Ignites the fire.
     /// </summary>
     /// <param name="fireTimeIdx">Time index of fire.</param>
     /// <param name="useThresholds">Whether to use thresholds to determine whether to start fire (true) or simply start fire (false).</param>
-    public void IgniteTerrain(int fireTimeIdx, bool useThresholds)
+    /// <param name="smallFire">Whether this is a small fire.</param>
+    public void IgniteTerrain(int fireTimeIdx, bool useThresholds, bool smallFire = false)
     {
         if (!terrainBurning && !terrainBurnt)
         {
@@ -4162,10 +4166,13 @@ public class CubeController : MonoBehaviour
                 return;
             }
 
-            SetVegetationToDieFromFire(fireTimeIdx);
+            if (!smallFire)
+                SetVegetationToDieFromFire(fireTimeIdx);
 
             if (cubeObject.activeSelf == false)                 // Don't ignite fire if cube hidden
                 return;
+            
+            PrepareFireArea(fireTimeIdx, smallFire); // CC: choose which grid cells this fier burns
 
             int frameRate = 30;
 
@@ -4195,10 +4202,13 @@ public class CubeController : MonoBehaviour
             if (debugFire)
                 Debug.Log(name + ".IgniteTerrain()... timeStep:" + timeStep + " frameRate:" + frameRate  + " fireLengthInFrames:" + frameLength + " time:" + Time.time);
 
-            SetShrubsToBurn(frameLength);
+            if(!smallFire) 
+            {
+                SetShrubsToBurn(frameLength);
 
-            if (dataType == CubeDataType.Veg2)
-                SetTreesToBurn(frameLength);
+                if (dataType == CubeDataType.Veg2)
+                    SetTreesToBurn(frameLength);
+            }
 
             terrainBurning = true;
         }
@@ -4601,8 +4611,8 @@ public class CubeController : MonoBehaviour
     public enum FireSeverity { None, Small, Big }
     public virtual FireSeverity GetFireSeverity(int fireTimeIdx) => FireSeverity.Big;
 
-    // Small fire: no-op in the base class (only Central Coast has small fires).
-    public virtual void IgniteSmallFire(int fireTimeIdx) { }
+    // // Small fire: no-op in the base class (only Central Coast has small fires).
+    // public virtual void IgniteSmallFire(int fireTimeIdx) { }
     // centralCoastV3 data-driven fire. If fire > 0, then burn.
     public bool ShouldBurnFireFromData(int timeIdx)
     {

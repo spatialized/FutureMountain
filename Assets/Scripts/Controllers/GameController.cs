@@ -4340,11 +4340,10 @@ public class GameController : MonoBehaviour
         }
 
         CubeController.FireSeverity severity = cube.GetFireSeverity(fireTimeIdx);
-        Debug.Log($"[FIRE] {cube.name} t={fireTimeIdx} severity={severity}");   // TEMP
         if (severity == CubeController.FireSeverity.Big)
             cube.IgniteTerrain(fireTimeIdx, false);
         else if (severity == CubeController.FireSeverity.Small)
-            cube.IgniteSmallFire(fireTimeIdx);
+            cube.IgniteTerrain(fireTimeIdx, false, true);
         // None: the data's burn is below the fire threshold, so nothing visible
     }
 
