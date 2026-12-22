@@ -81,6 +81,98 @@ public class CubeController_CCV3 : CubeController
     private static readonly int GrassCoverId = Shader.PropertyToID("_GrassCover");
     private static readonly int LitterCoverId = Shader.PropertyToID("_LitterCover");
     private static readonly int BurnAmountId = Shader.PropertyToID("_BurnAmount");
+    private static readonly int BurnMaskId = Shader.PropertyToID("_BurnMask");
+    private Texture2D burnMaskTex;          // burn map uploaded to the terrain shader (one texel per fire-grid cell)
+
+    // Upload the burn map as _BurnMask (white = scar may show). null map = whole cube (white texture).
+    // Fire-grid cell (x, y) == terrain UV, because FitFireGridToTerrain lays the grid exactly over the terrain.
+    private void ApplyBurnMask(bool[,] map)
+    {
+        if (terrain == null) return;
+
+        Texture2D tex = Texture2D.whiteTexture;
+        if (map != null)
+        {
+            int w = map.GetLength(0), h = map.GetLength(1);
+            if (burnMaskTex == null || burnMaskTex.width != w || burnMaskTex.height != h)
+            {
+                if (burnMaskTex != null) Destroy(burnMaskTex);
+                burnMaskTex = new Texture2D(w, h, TextureFormat.RGBA32, false, true);
+                burnMaskTex.wrapMode = TextureWrapMode.Clamp;
+                burnMaskTex.filterMode = FilterMode.Bilinear;   // soft cell edges; the shader noise roughens them
+            }
+
+            Color32[] pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    pixels[y * w + x] = map[x, y] ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 255);
+            burnMaskTex.SetPixels32(pixels);
+            burnMaskTex.Apply(false);
+            tex = burnMaskTex;
+        }
+
+        if (terrainCoverBlock == null) terrainCoverBlock = new MaterialPropertyBlock();
+        terrain.GetSplatMaterialPropertyBlock(terrainCoverBlock);
+        terrainCoverBlock.SetTexture(BurnMaskId, tex);
+        terrain.SetSplatMaterialPropertyBlock(terrainCoverBlock);
+    }
+
+    void OnDestroy()
+    {
+        if (burnMaskTex != null) Destroy(burnMaskTex);   // runtime texture, not an asset
+    }
+
+    // ----- Detail grass (CC_GrassDetail.shadergraph) -----
+    // Terrain details have no per-terrain property block, so each CC cube publishes its terrain rectangle and
+    // cover values into small global arrays; the grass shader finds its cube by world position (CCCubeCover.hlsl).
+    [Header("Detail grass")]
+    public float detailGrassDistance = 300f;                                     // terrain detail draw distance (runtime only)
+
+    private const int MaxCoverCubes = 16;                                         // must match the HLSL arrays
+    private static readonly Vector4[] coverRects  = new Vector4[MaxCoverCubes];   // xMin, zMin, xMax, zMax
+    private static readonly Vector4[] coverValues = new Vector4[MaxCoverCubes];   // grass cover, burn, -, -
+    private static int coverCubeCount = 0;
+    private static readonly int CoverRectsId  = Shader.PropertyToID("_CCCoverRects");
+    private static readonly int CoverValuesId = Shader.PropertyToID("_CCCoverValues");
+    private static readonly int CoverCountId  = Shader.PropertyToID("_CCCoverCount");
+    private int coverSlot = -1;                                                   // this cube's slot in the arrays
+
+    // Reset the shared slots when play starts, also when domain reload is disabled in the editor.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetDetailCover()
+    {
+        coverCubeCount = 0;
+        System.Array.Clear(coverRects, 0, MaxCoverCubes);
+        System.Array.Clear(coverValues, 0, MaxCoverCubes);
+    }
+
+    private void PublishDetailCover(float grass, float burn)
+    {
+        if (terrain == null) return;
+        if (coverSlot < 0)
+        {
+            if (coverCubeCount >= MaxCoverCubes) return;
+            coverSlot = coverCubeCount++;
+            // Default detail distance (80) hides the grass from the CC camera; raise it for this play session only.
+            terrain.detailObjectDistance = Mathf.Max(terrain.detailObjectDistance, detailGrassDistance);
+        }
+
+        if (terrain.gameObject.activeInHierarchy)
+        {
+            Vector3 p = terrain.GetPosition();
+            Vector3 s = terrain.terrainData.size;
+            coverRects[coverSlot] = new Vector4(p.x, p.z, p.x + s.x, p.z + s.z);
+        }
+        else
+        {
+            coverRects[coverSlot] = Vector4.zero;   // hidden cube (e.g. side cube at the same spot): match nothing
+        }
+        coverValues[coverSlot] = new Vector4(grass, burn, 0f, 0f);
+
+        Shader.SetGlobalVectorArray(CoverRectsId, coverRects);
+        Shader.SetGlobalVectorArray(CoverValuesId, coverValues);
+        Shader.SetGlobalFloat(CoverCountId, coverCubeCount);
+    }
 
     // Push this cube's cover values to its terrain material.
     protected void ApplyTerrainCover(float grass, float litter, float burn)
@@ -94,6 +186,12 @@ public class CubeController_CCV3 : CubeController
         terrainCoverBlock.SetFloat(LitterCoverId, Mathf.Clamp01(litter));
         terrainCoverBlock.SetFloat(BurnAmountId, Mathf.Clamp01(burn));
         terrain.SetSplatMaterialPropertyBlock(terrainCoverBlock);
+
+        currentGrassCover  = Mathf.Clamp01(grass);    // debug: what the shader actually receives
+        currentLitterCover = Mathf.Clamp01(litter);
+        currentBurnScar    = Mathf.Clamp01(burn);
+
+        PublishDetailCover(currentGrassCover, currentBurnScar);   // same values for the 3D detail grass
     }
 
     // Map this step's data to 0..1 cover values (normalized by this cube's own data range) plus the burn scar.
@@ -150,6 +248,8 @@ public class CubeController_CCV3 : CubeController
     [Range(0f, 1f)] public float minBurnFraction = 0.05f;   // smallest visible burned share of the grid
     public float burnEdgeNoise = 2f;                        // cells of randomness on the patch edge
     protected bool[,] currentBurnMap;                       // burn area of the latest fire (later: scar + trees)
+    private int burnMapFromIdx = -1;                        // tree deaths prefer the burn area from this step...
+    private int burnMapUntilIdx = -1;                       // ...until this step
     [Header("Fire severity")]
     public float minFireBurn = 1f;             // below this burn value there is no visible fire
     public float zoneBigFireBurn = 20f;        // zone: burn >= this is a big fire
@@ -236,6 +336,16 @@ public class CubeController_CCV3 : CubeController
     // Zone: whole cube (no mask).
     protected override void PrepareFireArea(int fireTimeIdx, bool smallFire)
     {
+        // Start this fire's scar at ignition. The data-row check in UpdateTerrainCoverFromData only sees the
+        // current step, so with a weekly/monthly time step it can skip the one or two burning days entirely.
+        float fireScar = smallFire ? smallFireScar : bigFireScar;
+        if (fireScar >= CurrentBurnScar())
+        {
+            scarStrength = fireScar;
+            scarStartIdx = Mathf.Min(fireTimeIdx, timeIdx);   // never ahead of the cube's clock, or the
+                                                              // "time jumped back" check would clear it at once
+        }
+
         SERI_FireManager fm = FireManager;
         if (fm == null) return;
 
@@ -245,6 +355,7 @@ public class CubeController_CCV3 : CubeController
         {
             currentBurnMap = null;
             fm.SetBurnMask(null);                 // zone cubes burn their whole area
+            ApplyBurnMask(null);                  // scar may show anywhere on a zone cube
             return;
         }
 
@@ -252,6 +363,36 @@ public class CubeController_CCV3 : CubeController
         float fraction = Mathf.Max(minBurnFraction, Mathf.Clamp01(maxBurn / 100f));   // pctWS_burned is a percent
         currentBurnMap = BuildBurnMap(fm.GetGridWidth(), fm.GetGridHeight(), fraction, BurnMapSeed(fireTimeIdx));
         fm.SetBurnMask(currentBurnMap);
+        ApplyBurnMask(currentBurnMap);            // scar only where this fire burned
+        burnMapFromIdx = fireTimeIdx;                                   // deaths over this fire's span
+        burnMapUntilIdx = fireTimeIdx + severityLookaheadSteps;         // prefer trees in the burn area
+    }
+
+    // While this fire's deaths land, the ind_died count is unchanged but the trees that die are picked
+    // inside the burn area first, so they match the flames and the scar. Zone cubes (no map), steps outside
+    // the fire window, or no alive tree inside the area -> the base random pick.
+    protected override int PickTreeToKill(List<FirController> aliveTrees)
+    {
+        if (currentBurnMap == null || terrain == null || timeIdx < burnMapFromIdx || timeIdx > burnMapUntilIdx)
+            return base.PickTreeToKill(aliveTrees);
+
+        Vector3 origin = terrain.GetPosition();
+        Vector3 size = terrain.terrainData.size;
+        int w = currentBurnMap.GetLength(0), h = currentBurnMap.GetLength(1);
+
+        List<int> inside = new List<int>();
+        for (int i = 0; i < aliveTrees.Count; i++)
+        {
+            Vector3 p = aliveTrees[i].transform.position;
+            int x = Mathf.FloorToInt((p.x - origin.x) / size.x * w);     // world -> burn map cell
+            int y = Mathf.FloorToInt((p.z - origin.z) / size.z * h);
+            if (x >= 0 && y >= 0 && x < w && y < h && currentBurnMap[x, y])
+                inside.Add(i);
+        }
+
+        if (inside.Count > 0)
+            return inside[Random.Range(0, inside.Count)];
+        return base.PickTreeToKill(aliveTrees);   // nobody alive inside the burn area: any tree
     }
 
     // Second flame pool holding the small fire prefab, created the first time a small fire burns.

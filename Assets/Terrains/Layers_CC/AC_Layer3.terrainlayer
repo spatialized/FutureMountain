@@ -8,7 +8,7 @@ TerrainLayer:
   m_PrefabAsset: {fileID: 0}
   m_Name: AC_Layer3
   m_DiffuseTexture: {fileID: 2800000, guid: 9f3f0ce29e67d7e478da85836df9e1d3, type: 3}
-  m_NormalMapTexture: {fileID: 2800000, guid: 20196c759269ae24894086fa0f31d7cd, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: 16c9229d183c540e1af457f2618d01f4, type: 3}
   m_MaskMapTexture: {fileID: 0}
   m_TileSize: {x: 20, y: 20}
   m_TileOffset: {x: 0, y: 0}

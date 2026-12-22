@@ -728,6 +728,18 @@ public abstract class TreeController : MonoBehaviour
 
         SetTreeLODsScale(newHeightScale, newWidthScale);               // Set scale of LODs
 
+        // CC tree-growth shader: prefabs carrying a TreeGrowDriver also reveal branches/leaves by _Grow.
+        // BigCreek prefabs have no driver, so nothing changes there.
+        // Pass the tree's real height in metres: in CC treeFullHeightScale is THIS year's data target,
+        // so treeHeightScale / treeFullHeightScale stays ~1 and can't tell a sapling from a mature tree.
+        TreeGrowDriver growDriver = curLODGroup != null ? curLODGroup.GetComponent<TreeGrowDriver>() : null;
+        if (growDriver != null && treePrefabHeights != null && treePrefabHeights.Length > 0)
+        {
+            // Same scale-1 reference height as SetFullHeightMeters, so metres match the data's heightOver
+            float prefabH = (declaredSizeMeters > 0f) ? declaredSizeMeters : treePrefabHeights[treePrefabHeights.Length - 1];
+            growDriver.SetHeightMeters(treeHeightScale * prefabH);
+        }
+
         //GameObject lod0 = curLODGroup.transform.GetChild(0).gameObject as GameObject;
         //float value = lod0.transform.GetComponent<Renderer>().bounds.size.y;            // Get height of prefab (m.)
 

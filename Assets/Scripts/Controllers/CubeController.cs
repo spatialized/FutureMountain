@@ -4005,32 +4005,40 @@ public class CubeController : MonoBehaviour
 
     }
 
-     /// <summary>
-      /// Central Coast: kills a tree of a given species, so each patch's overstory decays on its own data
-      /// instead of the shared random pick used by KillAFir(bool).
-      /// </summary>
-      private bool KillAFir(bool immediate, int speciesIdx)
-      {
-          List<FirController> aliveTrees = GetAliveTrees(speciesIdx);
+    // Which alive tree dies next. Base: random (unchanged). CubeController_CCV3 prefers trees inside
+    // the latest fire's burn area.
+    protected virtual int PickTreeToKill(List<FirController> aliveTrees)
+    {
+        return Random.Range(0, aliveTrees.Count);
+    }
 
-          if (aliveTrees.Count == 0)
-          {
-              firsToKillBySpecies[speciesIdx] = 0;   // Nothing left to kill; clear the queue
-              return false;
-          }
+    /// <summary>
+    /// Central Coast: kills a tree of a given species, so each patch's overstory decays on its own data
+    /// instead of the shared random pick used by KillAFir(bool).
+    /// </summary>
+    private bool KillAFir(bool immediate, int speciesIdx)
+    {
+        List<FirController> aliveTrees = GetAliveTrees(speciesIdx);
 
-          FirController fir = aliveTrees[Random.Range(0, aliveTrees.Count)];
-          fir.Kill(immediate);
+        if (aliveTrees.Count == 0)
+        {
+            firsToKillBySpecies[speciesIdx] = 0;   // Nothing left to kill; clear the queue
+            return false;
+        }
 
-          if (immediate)
-              activeFirLocations.Remove(fir.locationID);
+        // FirController fir = aliveTrees[Random.Range(0, aliveTrees.Count)];
+        FirController fir = aliveTrees[PickTreeToKill(aliveTrees)];
+        fir.Kill(immediate);
 
-          lastKilledTreeFrame = timeIdx;
-          firsToKillBySpecies[speciesIdx]--;
+        if (immediate)
+            activeFirLocations.Remove(fir.locationID);
 
-          UpdateETList();
-          return true;
-      }
+        lastKilledTreeFrame = timeIdx;
+        firsToKillBySpecies[speciesIdx]--;
+
+        UpdateETList();
+        return true;
+    }
     /// <summary>
     /// Destroys the fir.
     /// </summary>
@@ -4166,13 +4174,13 @@ public class CubeController : MonoBehaviour
                 return;
             }
 
+            PrepareFireArea(fireTimeIdx, smallFire); // CC: choose which grid cells this fier burns
+
             if (!smallFire)
                 SetVegetationToDieFromFire(fireTimeIdx);
 
             if (cubeObject.activeSelf == false)                 // Don't ignite fire if cube hidden
                 return;
-            
-            PrepareFireArea(fireTimeIdx, smallFire); // CC: choose which grid cells this fier burns
 
             int frameRate = 30;
 
