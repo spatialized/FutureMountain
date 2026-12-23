@@ -158,6 +158,20 @@ public class WebManager : MonoBehaviour
             return this.StartCoroutine(DeliverCachedRows(cached, callback));
         }
 
+        // CC V3: the same key requested again while it is still downloading (aggregate P1 + P2, a prefetch
+        // + a real load) waits for that download instead of fetching and parsing ~7.7 MB a second time.
+        bool dedupe = IsCentralCoastV3;
+        if (dedupe)
+        {
+            if (rowsInFlight.TryGetValue(key, out List<Action<Assets.Scripts.Models.CubeData[]>> waiting))
+            {
+                if (debugCache) Debug.Log("RequestCubeRows()... IN FLIGHT, joining  key:" + key);
+                waiting.Add(callback);
+                return null;   // callers don't use the returned coroutine
+            }
+            rowsInFlight[key] = new List<Action<Assets.Scripts.Models.CubeData[]>> { callback };
+        }
+
         if (debugCache) Debug.Log("RequestCubeRows()... CACHE MISS -> fetch  key:" + key);
         string uri = BuildUri(apiPathCubes, patchIdx, warmingIdx);
 
@@ -178,8 +192,36 @@ public class WebManager : MonoBehaviour
                 Debug.Log($"[LoadTiming] frame {Time.frameCount} parse key:{key} rows:{rows?.Length ?? 0} " +
                           $"json:{json.Length / 1024}KB parse={sw.Elapsed.TotalMilliseconds:F1}ms");
             cubeRowsCache[key] = rows;
-            if (callback != null) callback(rows);
-        }));
+
+            if (dedupe)
+            {
+                // Hand the rows to everyone who asked for this key while it was downloading
+                List<Action<Assets.Scripts.Models.CubeData[]>> callbacks = rowsInFlight[key];
+                rowsInFlight.Remove(key);
+                foreach (var cb in callbacks)
+                    if (cb != null) cb(rows);
+            }
+            else if (callback != null)
+            {
+                callback(rows);
+            }
+        },
+        // Failed after retries: forget the in-flight entry so a later request can try again
+        () => { if (dedupe) rowsInFlight.Remove(key); }));
+    }
+
+    // CC V3 requests for keys that are still downloading (see RequestCubeRows).
+    private readonly Dictionary<string, List<Action<Assets.Scripts.Models.CubeData[]>>> rowsInFlight =
+        new Dictionary<string, List<Action<Assets.Scripts.Models.CubeData[]>>>();
+
+    private bool IsCentralCoastV3 => settings != null && settings.apiProfile == ScenarioApiProfile.CentralCoastV3;
+
+    // Download + parse a cube's rows into the session cache without giving them to any cube, so a later
+    // RequestCubeRows for the same (patch, scenario) is a cache hit. onDone runs when the rows are cached
+    // (or right away if they already were); it does not run if the download fails.
+    public void PrefetchCubeRows(int patchIdx, int warmingIdx, Action onDone)
+    {
+        RequestCubeRows(patchIdx, warmingIdx, rows => { if (onDone != null) onDone(); });
     }
 
     // Deliver cached rows one frame later, so callers see the same async ordering as a real fetch.
@@ -285,7 +327,8 @@ Action<Assets.Scripts.Models.CubeData[]> callback)
         return this.StartCoroutine(this.GetRequest(uri, callback));
     }
 
-    private IEnumerator GetRequest(string uri, Action<string> callback)
+    // onFailed (optional) runs once if every attempt fails; existing callers pass nothing and behave as before.
+    private IEnumerator GetRequest(string uri, Action<string> callback, Action onFailed = null)
     {
         for (int attempt = 1; attempt <= MaxRequestAttempts; attempt++)
         {
@@ -328,6 +371,7 @@ Action<Assets.Scripts.Models.CubeData[]> callback)
         }
 
         Debug.LogError("GetRequest()... Failed after retries. uri:" + uri);
+        if (onFailed != null) onFailed();
     }
 
     private static string PreviewResponse(string data)

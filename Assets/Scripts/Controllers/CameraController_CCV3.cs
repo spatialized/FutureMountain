@@ -31,6 +31,22 @@ public class CameraController_CCV3 : CameraController
     private int lastZoomedCubeIdx = -2;   // the cube of the current normal zoom-in (immersive returns here)
     public bool IsImmersive => immersiveCubeIdx != -2;
 
+    // Which cube the current view is focused on: -1 = aggregate (normal / immersive / side-by-side),
+    // 0..4 = a zone cube, -2 = an overview (idle, zone overview, two-cube compare) or not known yet.
+    private int focusCubeIdx = -2;
+
+    // True only while the camera shows the aggregate alone, so zone cubes can wait for their data.
+    public bool AggregateOnlyView => focusCubeIdx == -1;
+
+    // Record the new focus. Any view other than the aggregate shows zone cubes, so make sure they hold the
+    // current scenario's data (no-op unless a scenario change was deferred while viewing the aggregate).
+    private void SetFocus(int cubeIdx)
+    {
+        focusCubeIdx = cubeIdx;
+        if (cubeIdx != -1 && GameController.Instance != null)
+            GameController.Instance.EnsureZoneCubesLoaded();
+    }
+
     // Detail grass density of the aggregate cube for a camera view. Denser views are applied when the move
     // starts (the terrain rebuilds its grass while the camera flies); sparser/hidden ones when it arrives,
     // so grass never pops out while it is still on screen.
@@ -58,6 +74,7 @@ public class CameraController_CCV3 : CameraController
         moving = false;
         pauseState = GamePauseState.unpause;
         SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
+        SetFocus(-2);
     }
 
     // Debug hotkeys (A/F/E/D/C/B in the base) use the animator directly. Route them through the DOTween
@@ -106,6 +123,7 @@ public class CameraController_CCV3 : CameraController
     {
         if (GameController.Instance.DifferentCubesModeOn())
         {
+            SetFocus(-2);                                                 // two zone cubes side by side
             GameController.Instance.HandleDifferentCubesClick(cubeIdx);   // mode 1: pick two cubes
 
             // Move the camera only once BOTH cubes are picked and placed side by side. Picking the first
@@ -126,6 +144,7 @@ public class CameraController_CCV3 : CameraController
 
         if (ShouldEnterSideBySideMode())
         {
+            SetFocus(cubeIdx);   // before EnterSideBySideMode so a zone cube reloads first
             GameController.Instance.SetSideByToggleActive(false);
             GameController.Instance.ForceHideModel(true);
             GameController.Instance.EnterSideBySideMode(cubeIdx);
@@ -147,6 +166,7 @@ public class CameraController_CCV3 : CameraController
 
         lastZoomedCubeIdx = cubeIdx;         // remember for immersive (returns here)
         immersiveCubeIdx = -2;               // a fresh normal zoom is not immersive
+        SetFocus(cubeIdx);
         GameController.Instance.SetImmersiveButtonActive(true);   // offer the immersive view at a single cube
 
         Transform target = (cubeIdx == -1) ? aggregateAnchor
@@ -210,6 +230,7 @@ public class CameraController_CCV3 : CameraController
 
         Transform target = inZoneOverview ? zoneOverviewAnchor : idleAnchor;
         SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
+        SetFocus(-2);
         TweenTo(target, () => { zoomed = false; });
 
         if (inZoneOverview) GameController.Instance.ShowAllCubeLabels();   // back at the zone overview -> show cube names again
@@ -225,6 +246,7 @@ public class CameraController_CCV3 : CameraController
         inZoneOverview = true;                 // remember: zoom-out should come back here, not idle
         GameController.Instance.SetSideByToggleActive(true);
         SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
+        SetFocus(-2);
         TweenTo(zoneOverviewAnchor, () => { zoomed = false; });
     }
 
@@ -247,6 +269,7 @@ public class CameraController_CCV3 : CameraController
 
         lastZoomedCubeIdx = cubeIdx;         // remember for immersive
         immersiveCubeIdx = -2;
+        SetFocus(cubeIdx);
         GameController.Instance.SetImmersiveButtonActive(true);   // this cube view offers immersive
         SetAggregateGrass(cubeIdx == -1 ? CubeController_CCV3.GrassView.CubeView : CubeController_CCV3.GrassView.Hidden);
 

@@ -494,6 +494,57 @@ public class GameController : MonoBehaviour
             aggregateCubeController.SetWarmingIdx(warmingIdx);
             aggregateCubeController.UpdateDataFromWeb(timeIdx, false, true);
         }
+        // Data-driven fires: rebuild this scenario's fire frames + timeline red ticks once its data reloads.
+        StartCoroutine(RebuildCentralCoastFiresWhenLoaded(index));
+
+        if (ZoneCubesInView())
+        {
+            ReloadZoneAndSideCubes();
+        }
+        else
+        {
+            // Only the aggregate is on screen: each zone cube's data is ~2 x 7.7 MB of JSON, and parsing all of
+            // it froze the game for ~1.8 s. Remember the new scenario and load them when the camera shows them.
+            for (int i = 0; i < cubes.Length; i++)
+                if (cubes[i] != null) cubes[i].SetWarmingIdx(warmingIdx);
+            zoneCubesStale = true;
+            if (aggregateCubeController != null && graphedCube == aggregateCubeController && zoneGraph != null)
+                StartCoroutine(RefreshGraphWhenLoaded(graphedCube));
+            if (CubeController.logLoadTiming)
+                Debug.Log($"[LoadTiming] frame {Time.frameCount} zone + side cubes deferred (only the aggregate is in view)");
+        }
+
+        if (CubeController.logLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} OnScenarioChanged (click frame) = {swClick.Elapsed.TotalMilliseconds:F1}ms");
+    }
+
+    // ----- CC V3: deferred zone-cube loading -----
+    // True after a scenario change made while only the aggregate was on screen: the zone and side cubes still
+    // hold the previous scenario's data and reload the next time the camera shows them.
+    private bool zoneCubesStale = false;
+
+    // Are zone cubes (or their side cubes / graphs) visible right now? Only "zoomed into the aggregate" says no;
+    // anything unknown counts as visible, so we never show a zone cube with the wrong scenario's data.
+    private bool ZoneCubesInView()
+    {
+        CameraController_CCV3 cam = cameraController as CameraController_CCV3;
+        return cam == null || !cam.AggregateOnlyView;
+    }
+
+    // Called by CameraController_CCV3 whenever a move is about to show zone cubes.
+    public void EnsureZoneCubesLoaded()
+    {
+        if (!zoneCubesStale) return;
+        if (settings == null || settings.apiProfile != ScenarioApiProfile.CentralCoastV3) return;
+        if (CubeController.logLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} loading deferred zone + side cubes (scenario {warmingIdx})");
+        ReloadZoneAndSideCubes();
+    }
+
+    // Reload the 5 zone cubes for the current scenario, refresh any graph showing them, and re-warm side cubes.
+    private void ReloadZoneAndSideCubes()
+    {
+        zoneCubesStale = false;
         for (int i = 0; i < cubes.Length; i++)
         {
             if (cubes[i] != null)
@@ -502,11 +553,8 @@ public class GameController : MonoBehaviour
                 cubes[i].UpdateDataFromWeb(timeIdx, false, true);
             }
         }
-        if (zoneGraph != null && graphedCube != null)
-            StartCoroutine(RefreshGraphWhenLoaded(graphedCube));
-
-        // Data-driven fires: rebuild this scenario's fire frames + timeline red ticks once its data reloads.
-        StartCoroutine(RebuildCentralCoastFiresWhenLoaded(index));
+        if (zoneGraph != null)
+            StartCoroutine(RefreshGraphAfterReload());
 
         // Mode 1 active: both cubes use this (new) scenario -> refresh both graphs once their data reloads.
         if (differentCubesActive)
@@ -516,9 +564,45 @@ public class GameController : MonoBehaviour
         }
 
         PreloadSideCubes();   // scenario changed -> re-warm side cubes with the new compare scenario
+    }
 
-        if (CubeController.logLoadTiming)
-            Debug.Log($"[LoadTiming] frame {Time.frameCount} OnScenarioChanged (click frame) = {swClick.Elapsed.TotalMilliseconds:F1}ms");
+    // Wait one frame so a zoom that triggered the reload has set graphedCube, then refresh it once its data lands.
+    private System.Collections.IEnumerator RefreshGraphAfterReload()
+    {
+        yield return null;
+        if (graphedCube != null)
+            yield return RefreshGraphWhenLoaded(graphedCube);
+    }
+
+    // CC V3: after the opening data is in, download + parse the aggregate's other scenarios one at a time,
+    // so switching scenarios while viewing the aggregate is a cache hit. One file at a time keeps each
+    // parse (~150 ms) in its own frame instead of stacking them.
+    private System.Collections.IEnumerator PrefetchAggregateScenarios()
+    {
+        if (aggregateCubeController == null || WebManager.Instance == null) yield break;
+
+        float timeout = 60f;
+        while (!aggregateCubeController.IsDataReloaded() && timeout > 0f)
+        {
+            timeout -= Time.deltaTime;
+            yield return null;
+        }
+
+        const int scenarioCount = 3;   // WRF, HadGEM, RSClim (same list as OnScenarioChanged)
+        int patch = aggregateCubeController.patchID;
+        for (int s = 0; s < scenarioCount; s++)
+        {
+            bool done = false;
+            WebManager.Instance.PrefetchCubeRows(patch, s, () => done = true);   // cached -> done next frame
+            float wait = 30f;
+            while (!done && wait > 0f)
+            {
+                wait -= Time.deltaTime;
+                yield return null;
+            }
+            if (CubeController.logLoadTiming)
+                Debug.Log($"[LoadTiming] frame {Time.frameCount} prefetch aggregate scenario {s} " + (done ? "cached" : "timed out"));
+        }
     }
 
     public void OnSideScenarioLeft(int scenarioIdx)  { SetSideScenario(false, scenarioIdx); }
@@ -2070,7 +2154,10 @@ public class GameController : MonoBehaviour
 
         // CC V3: once the zone cubes load, derive the initial scenario's fires from data (per-scenario red ticks).
         if (settings != null && settings.apiProfile == ScenarioApiProfile.CentralCoastV3)
+        {
             StartCoroutine(RebuildCentralCoastFiresWhenLoaded(warmingIdx));
+            StartCoroutine(PrefetchAggregateScenarios());   // later aggregate-view scenario switches hit the cache
+        }
 
         gameStarted = true;
     }

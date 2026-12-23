@@ -29,7 +29,7 @@ Material:
   - _ALPHATEST_ON
   m_InvalidKeywords: []
   m_LightmapFlags: 2
-  m_EnableInstancingVariants: 0
+  m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap:
@@ -58,18 +58,18 @@ Material:
     - _AlphaClip: 1
     - _AlphaToMask: 1
     - _BendIntensity: 1
-    - _BladeHeight: 0.4
+    - _BladeHeight: 0.2
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _CastShadows: 0
-    - _ClipDistance: 15
-    - _ClipOffset: 30
-    - _CoverEdge: 2.37
+    - _ClipDistance: 150
+    - _ClipOffset: 150
+    - _CoverEdge: 0.3
     - _Cull: 2
     - _DstBlend: 0
     - _DstBlendAlpha: 0
-    - _GrassCover: 0.8
-    - _GrassScale: 0.08
+    - _GrassCover: 1
+    - _GrassScale: 1
     - _PerBladeRandomTimeOffset: 0.2
     - _PerBladeWindIntensityVariation: 0.1
     - _QueueControl: 0

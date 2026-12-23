@@ -113,7 +113,7 @@ Material:
     - _MaterialID: 1
     - _MaterialTypeMask: 2
     - _OpaqueCullMode: 2
-    - _OpaqueDepth: 4
+    - _OpaqueDepth: 5.7
     - _PerPixelSorting: 0
     - _QueueControl: 0
     - _QueueOffset: -2
@@ -152,11 +152,11 @@ Material:
     - _ZTestTransparent: 4
     - _ZWrite: 0
     m_Colors:
-    - _DepthColor: {r: 0.06933072, g: 0.22851114, b: 0.3584906, a: 0}
+    - _DepthColor: {r: 0.17702028, g: 0.2144245, b: 0.24528301, a: 0}
     - _DoubleSidedConstants: {r: 1, g: 1, b: -1, a: 0}
     - _EmissionColor: {r: 1, g: 1, b: 1, a: 1}
     - _RippleScale: {r: 0.45, g: 0.35, b: 0.17, a: 0.4}
-    - _WaterColor: {r: 0.66215736, g: 0.7895483, b: 0.9056604, a: 0}
+    - _WaterColor: {r: 0.2520915, g: 0.62350136, b: 0.9716981, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &152351841362303270
