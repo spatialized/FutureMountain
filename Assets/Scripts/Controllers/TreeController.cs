@@ -31,6 +31,20 @@ public abstract class TreeController : MonoBehaviour
     protected GameObject[] rootsObjects;                    // Roots objects
 
     protected GameObject curLODGroup;                       // Current LOD group
+
+    // Perf: last scale written to the LODs of a LOD group. SetTreeLODsScale skips rewriting identical
+    // values (mature trees re-apply the same scale every sim step, which dirties every renderer's bounds).
+    private GameObject lastScaledLODGroup;
+    private float lastScaledHeight = float.NaN;
+    private float lastScaledWidth = float.NaN;
+    // GrowTree eases toward its target, so the scale changes by tiny amounts every step and never settles.
+    // Compared against the last WRITTEN value, so small changes accumulate and are applied once they reach
+    // 0.1%; the final size is within 0.1% of the target (invisible).
+    private const float ScaleEpsilon = 0.001f;
+
+    // Perf: TreeGrowDriver of curLODGroup, cached so it isn't looked up with GetComponent every sim step
+    private GameObject growDriverOwner;
+    private TreeGrowDriver cachedGrowDriver;
     protected GameObject curRootsObject;                    // Current roots object
     protected GameObject deadTreePrefab;                    // Dead tree prefab
     public SERI_FireNodeChain fireNodeChain;             // Fire node chain associated with tree
@@ -732,7 +746,12 @@ public abstract class TreeController : MonoBehaviour
         // BigCreek prefabs have no driver, so nothing changes there.
         // Pass the tree's real height in metres: in CC treeFullHeightScale is THIS year's data target,
         // so treeHeightScale / treeFullHeightScale stays ~1 and can't tell a sapling from a mature tree.
-        TreeGrowDriver growDriver = curLODGroup != null ? curLODGroup.GetComponent<TreeGrowDriver>() : null;
+        if (curLODGroup != growDriverOwner)                    // Re-fetch only when the LOD group changes
+        {
+            growDriverOwner = curLODGroup;
+            cachedGrowDriver = curLODGroup != null ? curLODGroup.GetComponent<TreeGrowDriver>() : null;
+        }
+        TreeGrowDriver growDriver = cachedGrowDriver;
         if (growDriver != null && treePrefabHeights != null && treePrefabHeights.Length > 0)
         {
             // Same scale-1 reference height as SetFullHeightMeters, so metres match the data's heightOver
@@ -794,10 +813,20 @@ public abstract class TreeController : MonoBehaviour
 
         if (curLODGroup != null)
         {
+            // Same group + same scale as last time: the LODs already have this scale, skip the rewrite
+            if (curLODGroup == lastScaledLODGroup &&
+                Mathf.Abs(newHeightScale - lastScaledHeight) < ScaleEpsilon &&
+                Mathf.Abs(newWidthScale - lastScaledWidth) < ScaleEpsilon)
+                return;
+
             for (int i = 0; i < curLODGroup.transform.childCount; i++)
             {
                 GetLODInGroup(i, curLODGroup).transform.localScale = new Vector3(newWidthScale, newHeightScale, newWidthScale);
             }
+
+            lastScaledLODGroup = curLODGroup;
+            lastScaledHeight = newHeightScale;
+            lastScaledWidth = newWidthScale;
         }
         else
         {
@@ -1099,6 +1128,8 @@ public abstract class TreeController : MonoBehaviour
             {
                 GetLODInGroup(i, oldLODGroup).transform.localScale = Vector3.one;
             }
+            if (oldLODGroup == lastScaledLODGroup)          // Scale changed outside SetTreeLODsScale: drop the cache
+                lastScaledLODGroup = null;
             oldLODGroup.SetActive(false);
         }
         else

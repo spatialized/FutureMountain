@@ -293,6 +293,44 @@ public class CubeController : MonoBehaviour
     private List<ShrubController> shrubs;         // List of active (simple) shrub objects
     private List<GameObject> grasses;         // List of active (simple) shrub objects
 
+    // Perf: LOD0 renderer of each grass patch. LODGroup.GetLODs() allocates new arrays on every call,
+    // and GrowGrass / GetGrassCarbonAmountVisualized used it for every patch every sim step.
+    private readonly Dictionary<GameObject, Renderer> grassRendererCache = new Dictionary<GameObject, Renderer>();
+
+    // Perf: grass patches that already reached the max size in GrowGrass. Nothing else rescales grass,
+    // so they are skipped instead of reading transform + bounds every step. Reset if the max size changes.
+    private readonly HashSet<GameObject> fullGrownGrass = new HashSet<GameObject>();
+    private float fullGrownGrassMaxSize = -1f;
+
+    private void ForgetGrass(GameObject grass)
+    {
+        if ((object)grass == null)              // C# null check: destroyed objects are still valid keys
+            return;
+        grassRendererCache.Remove(grass);
+        fullGrownGrass.Remove(grass);
+    }
+
+    private Renderer GetGrassLod0Renderer(GameObject grass)
+    {
+        if (grass == null)
+            return null;
+
+        Renderer rend;
+        if (grassRendererCache.TryGetValue(grass, out rend))
+            return rend;
+
+        rend = null;
+        LODGroup lodGroup = grass.GetComponent<LODGroup>();
+        if (lodGroup != null)
+        {
+            LOD[] lods = lodGroup.GetLODs();
+            if (lods.Length > 0 && lods[0].renderers.Length > 0)
+                rend = lods[0].renderers[0];
+        }
+        grassRendererCache[grass] = rend;
+        return rend;
+    }
+
     private List<GameObject> litter;             // List of active (simple) shrub objects
     protected Vector3[] firLocations;              // Tree locations
     protected List<int> activeFirLocations;        // Used fir location IDs
@@ -371,6 +409,11 @@ public class CubeController : MonoBehaviour
     static readonly ProfilerMarker pmFindRanges   = new ProfilerMarker("CC.FindParameterRanges");
     static readonly ProfilerMarker pmLoadData     = new ProfilerMarker("CC.LoadData");
     static readonly ProfilerMarker pmGrowFromData = new ProfilerMarker("CC.GrowFromLoadedData");
+
+    // TEMP load-timing diagnostic: logs how long each data-arrival step takes (Central Coast only).
+    public static bool logLoadTiming = true;
+    private bool LogLoadTiming =>
+        logLoadTiming && settings != null && settings.apiProfile == ScenarioApiProfile.CentralCoastV3;
 
     #endregion
 
@@ -1276,6 +1319,8 @@ public class CubeController : MonoBehaviour
 
         shrubs = new List<ShrubController>();
         grasses = new List<GameObject>();
+        grassRendererCache.Clear();
+        fullGrownGrass.Clear();
         litter = new List<GameObject>();
 
         ResetFireManager();
@@ -2822,14 +2867,24 @@ public class CubeController : MonoBehaviour
         //       GrowFromLoadedData();
 
          dataRows = rows;                 // for parameter range finding
+        var sw = System.Diagnostics.Stopwatch.StartNew();   // TEMP load-timing diagnostic
         using (pmFindRanges.Auto()) { FindParameterRanges(); }
+        double tRanges = sw.Elapsed.TotalMilliseconds;
         using (pmLoadData.Auto())   { cubeData = LoadData(rows); }   // sets cubeData
+        double tLoad = sw.Elapsed.TotalMilliseconds - tRanges;
         hoMaxP1 = -1f;                   // new patch1 data just landed -> recompute the heightOver range from THIS scenario
         p1Loaded = true;
 
         // Grow only when all needed members are loaded (so we never reset later).
-        if (ReadyToGrowFromData())
+        bool ready = ReadyToGrowFromData();
+        double tBeforeGrow = sw.Elapsed.TotalMilliseconds;
+        if (ready)
             using (pmGrowFromData.Auto()) { GrowFromLoadedData(); }
+        double tGrow = sw.Elapsed.TotalMilliseconds - tBeforeGrow;
+
+        if (LogLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} {name} P1 ranges={tRanges:F1}ms loadData={tLoad:F1}ms " +
+                      (ready ? $"grow={tGrow:F1}ms" : "grow=skipped(waiting for P2)"));
       }
 
     /// <summary>
@@ -2852,6 +2907,7 @@ public class CubeController : MonoBehaviour
     {
         // CubeDataModelList rowsObj = JsonUtility.FromJson<CubeDataModelList>("{\"rows\":" + jsonString + "}");
         // cubeDataP2 = LoadData(rowsObj.rows);
+        var sw = System.Diagnostics.Stopwatch.StartNew();   // TEMP load-timing diagnostic
         cubeDataP2 = LoadData(rows);
         hoMaxP2 = -1f;   // new patch2 data just landed -> recompute its heightOver range from THIS scenario
         p2Loaded = true;
@@ -2867,9 +2923,16 @@ public class CubeController : MonoBehaviour
             if (r.leafCOver > LeafCarbonOverMaxP2) LeafCarbonOverMaxP2 = r.leafCOver;
         }
 
+        double tLoad = sw.Elapsed.TotalMilliseconds;
+
         // Both members now loaded: grow once (no repeated reset).
         if (p1Loaded)
             GrowFromLoadedData();
+        double tGrow = sw.Elapsed.TotalMilliseconds - tLoad;
+
+        if (LogLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} {name} P2 loadData={tLoad:F1}ms " +
+                      (p1Loaded ? $"grow={tGrow:F1}ms" : "grow=skipped(waiting for P1)"));
     }
 
     /// <summary>
@@ -3381,37 +3444,49 @@ public class CubeController : MonoBehaviour
     {
         List<int> removeList = new List<int>();
         int count = 0;
+        float maxSize = maxGrassFullSize * cubeHeightScale;
+        if (maxSize != fullGrownGrassMaxSize)            // Max size changed: every patch must be re-checked
+        {
+            fullGrownGrass.Clear();
+            fullGrownGrassMaxSize = maxSize;
+        }
+
         foreach (GameObject grass in grasses)
         {
-            float maxSize = maxGrassFullSize * cubeHeightScale;
-
-            Renderer rend = grass.GetComponent<LODGroup>().GetLODs()[0].renderers[0];
+            Renderer rend = GetGrassLod0Renderer(grass);
             if (rend == null)
             {
                 if (debugCubes)
                     Debug.Log(name + ".GrowShrubs()... Will remove null shrub id:" + count);
                 removeList.Add(count);
             }
+            else if (fullGrownGrass.Contains(grass))     // Already at max size, nothing to do
+            {
+            }
             else if (rend.bounds.size.y < maxSize)
             {
-                float x = grass.transform.localScale.x + shrubGrowthIncrement;
-                float y = grass.transform.localScale.y + shrubGrowthIncrement;
-                float z = grass.transform.localScale.z + shrubGrowthIncrement;
-                grass.transform.localScale = new Vector3(x, y, z);
+                Transform t = grass.transform;
+                Vector3 s = t.localScale;
+                t.localScale = new Vector3(s.x + shrubGrowthIncrement, s.y + shrubGrowthIncrement, s.z + shrubGrowthIncrement);
+            }
+            else
+            {
+                fullGrownGrass.Add(grass);               // Reached max size: skip it from now on
             }
 
             count++;
         }
 
-        var descendingOrder = removeList.OrderByDescending(i => i);
-        removeList = descendingOrder.ToList<int>();
-
         if (removeList.Count > 0)                        // Remove destroyed shrubs
         {
+            removeList = removeList.OrderByDescending(i => i).ToList<int>();
             foreach (int i in removeList)
             {
                 if (grasses.Count > i)
+                {
+                    ForgetGrass(grasses[i]);
                     grasses.RemoveAt(i);
+                }
             }
         }
     }
@@ -4102,6 +4177,7 @@ public class CubeController : MonoBehaviour
             for (int i = obj.transform.childCount - 1; i >= 0; i--)
                 Destroy(obj.transform.GetChild(i).gameObject);
 
+            ForgetGrass(grasses[grassID]);
             grasses.RemoveAt(grassID);
             Destroy(obj.gameObject);
         }
@@ -6086,13 +6162,7 @@ public class CubeController : MonoBehaviour
           {
               if (grass == null) continue;
 
-              LODGroup lod = grass.GetComponent<LODGroup>();
-              if (lod == null) continue;
-
-              LOD[] lods = lod.GetLODs();
-              if (lods.Length == 0 || lods[0].renderers.Length == 0) continue;
-
-              Renderer rend = lods[0].renderers[0];
+              Renderer rend = GetGrassLod0Renderer(grass);
               if (rend != null)
                   grassCarbonAmount += rend.bounds.size.y * GetShrubCarbonFactor();
           }

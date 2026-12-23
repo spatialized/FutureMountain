@@ -184,6 +184,7 @@ public class GameController : MonoBehaviour
     /* Controllers */
     public LandscapeController landscapeController;           // Large Landscape Controller
     private CubeController aggregateCubeController;           // Aggregate Cube Controller
+    public CubeController AggregateCube => aggregateCubeController;   // read-only access (CC camera grass levels)
     private CubeController aggregateSideCubeController;       // Aggregat Side Cube Controllr
     public GameObject cubesObject;                           // Cubes Container Object
     private Vector3 cubesObjectOrigPosition;                 // Original position of cubes object       
@@ -483,6 +484,7 @@ public class GameController : MonoBehaviour
         if (settings == null || settings.apiProfile != ScenarioApiProfile.CentralCoastV3)
             return;
 
+        var swClick = System.Diagnostics.Stopwatch.StartNew();   // TEMP load-timing diagnostic
         warmingIdx = index;
 
         if (zoneGraph != null) zoneGraph.SetScenario(index);   // graph switches to this scenario's selection set
@@ -514,6 +516,9 @@ public class GameController : MonoBehaviour
         }
 
         PreloadSideCubes();   // scenario changed -> re-warm side cubes with the new compare scenario
+
+        if (CubeController.logLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} OnScenarioChanged (click frame) = {swClick.Elapsed.TotalMilliseconds:F1}ms");
     }
 
     public void OnSideScenarioLeft(int scenarioIdx)  { SetSideScenario(false, scenarioIdx); }
@@ -572,7 +577,10 @@ public class GameController : MonoBehaviour
             timeout -= Time.deltaTime;   // keep the 30s timeout fallback
             yield return null;
         }
+        var sw = System.Diagnostics.Stopwatch.StartNew();   // TEMP load-timing diagnostic
         RebuildCentralCoastFires(scenarioIdx);
+        if (CubeController.logLoadTiming)
+            Debug.Log($"[LoadTiming] frame {Time.frameCount} RebuildCentralCoastFires scenario {scenarioIdx} = {sw.Elapsed.TotalMilliseconds:F1}ms");
     }
 
     // Build the fire bookkeeping (fireFrames/fireDates/fireYears) for a CC V3 scenario from the UNION of the

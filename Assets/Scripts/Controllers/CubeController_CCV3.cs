@@ -125,8 +125,38 @@ public class CubeController_CCV3 : CubeController
     // ----- Detail grass (CC_GrassDetail.shadergraph) -----
     // Terrain details have no per-terrain property block, so each CC cube publishes its terrain rectangle and
     // cover values into small global arrays; the grass shader finds its cube by world position (CCCubeCover.hlsl).
-    [Header("Detail grass")]
-    public float detailGrassDistance = 300f;                                     // terrain detail draw distance (runtime only)
+    // Detail draw distance comes from each Terrain's own Inspector value (no runtime override).
+    // Density is scaled per camera view (set by CameraController_CCV3). 1 = the Terrain's Inspector density.
+    // Needs the terrain's Detail Scatter Mode = Coverage; in Instance Count mode small fractions round to zero.
+    public enum GrassView { Hidden, Overview, CubeView, Immersive }
+
+    [Header("Detail grass density per camera view (fraction of the Terrain's density)")]
+    [Range(0f, 1f)] public float grassFractionOverview = 0.4f;    // zoomed all the way out (idle / zone overview)
+    [Range(0f, 1f)] public float grassFractionCubeView = 0.4f;    // normal zoom into this cube
+    [Range(0f, 1f)] public float grassFractionImmersive = 1f;     // eye-level view inside this cube
+
+    private float baseDetailDensity = -1f;                        // the Terrain's Inspector density (= 100%)
+    private float appliedGrassFraction = -1f;
+
+    public void SetGrassView(GrassView view)
+    {
+        if (terrain == null) return;
+        if (baseDetailDensity < 0f) baseDetailDensity = terrain.detailObjectDensity;
+
+        float f;
+        switch (view)
+        {
+            case GrassView.Hidden:    f = 0f; break;
+            case GrassView.Overview:  f = grassFractionOverview; break;
+            case GrassView.CubeView:  f = grassFractionCubeView; break;
+            default:                  f = grassFractionImmersive; break;
+        }
+
+        // Changing the density makes the terrain rebuild its detail patches, so only do it when it changes
+        if (Mathf.Approximately(f, appliedGrassFraction)) return;
+        appliedGrassFraction = f;
+        terrain.detailObjectDensity = baseDetailDensity * f;
+    }
 
     private const int MaxCoverCubes = 16;                                         // must match the HLSL arrays
     private static readonly Vector4[] coverRects  = new Vector4[MaxCoverCubes];   // xMin, zMin, xMax, zMax
@@ -153,8 +183,6 @@ public class CubeController_CCV3 : CubeController
         {
             if (coverCubeCount >= MaxCoverCubes) return;
             coverSlot = coverCubeCount++;
-            // Default detail distance (80) hides the grass from the CC camera; raise it for this play session only.
-            terrain.detailObjectDistance = Mathf.Max(terrain.detailObjectDistance, detailGrassDistance);
         }
 
         if (terrain.gameObject.activeInHierarchy)

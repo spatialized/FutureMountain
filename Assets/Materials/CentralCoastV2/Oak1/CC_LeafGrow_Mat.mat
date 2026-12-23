@@ -115,8 +115,10 @@ Material:
     - _GlossMapScale: 1
     - _Glossiness: 0.4472136
     - _GlossyReflections: 1
+    - _Grow: 1
     - _Growth: 0.662
     - _LeafGrowTime: 0.157
+    - _MaskFromAlpha: 0
     - _Metallic: 0
     - _Mode: 1
     - _NormalStrength: 0.5

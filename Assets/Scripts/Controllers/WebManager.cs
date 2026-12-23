@@ -168,10 +168,15 @@ public class WebManager : MonoBehaviour
             //     JsonUtility.FromJson<Assets.Scripts.Models.CubeDataModelList>("{\"rows\":" + json + "}").rows;
 
             Assets.Scripts.Models.CubeData[] rows;
+            var sw = System.Diagnostics.Stopwatch.StartNew();   // TEMP load-timing diagnostic
             using (pmParseCubeRows.Auto())
             {
                 rows = JsonUtility.FromJson<Assets.Scripts.Models.CubeDataModelList>("{\"rows\":" + json + "}").rows;
             }
+            sw.Stop();
+            if (CubeController.logLoadTiming && settings != null && settings.apiProfile == ScenarioApiProfile.CentralCoastV3)
+                Debug.Log($"[LoadTiming] frame {Time.frameCount} parse key:{key} rows:{rows?.Length ?? 0} " +
+                          $"json:{json.Length / 1024}KB parse={sw.Elapsed.TotalMilliseconds:F1}ms");
             cubeRowsCache[key] = rows;
             if (callback != null) callback(rows);
         }));

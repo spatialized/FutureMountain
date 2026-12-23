@@ -31,6 +31,15 @@ public class CameraController_CCV3 : CameraController
     private int lastZoomedCubeIdx = -2;   // the cube of the current normal zoom-in (immersive returns here)
     public bool IsImmersive => immersiveCubeIdx != -2;
 
+    // Detail grass density of the aggregate cube for a camera view. Denser views are applied when the move
+    // starts (the terrain rebuilds its grass while the camera flies); sparser/hidden ones when it arrives,
+    // so grass never pops out while it is still on screen.
+    private static void SetAggregateGrass(CubeController_CCV3.GrassView view)
+    {
+        CubeController_CCV3 agg = GameController.Instance != null ? GameController.Instance.AggregateCube as CubeController_CCV3 : null;
+        if (agg != null) agg.SetGrassView(view);
+    }
+
     // CC V3 drives the camera with DOTween, not the animator — skip the base's animator setup so the
     // Animator component can be removed from the CC V3 camera entirely.
     protected override void InitCameraDriver() { }
@@ -48,6 +57,7 @@ public class CameraController_CCV3 : CameraController
         inZoneOverview = false;
         moving = false;
         pauseState = GamePauseState.unpause;
+        SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
     }
 
     // Debug hotkeys (A/F/E/D/C/B in the base) use the animator directly. Route them through the DOTween
@@ -122,7 +132,12 @@ public class CameraController_CCV3 : CameraController
 
             Transform sbsTarget = (cubeIdx == -1) ? sbsAggregateAnchor
                                 : (sbsCubeAnchors != null && cubeIdx >= 0 && cubeIdx < sbsCubeAnchors.Length ? sbsCubeAnchors[cubeIdx] : null);
-            TweenTo(sbsTarget, () => { zoomed = true; });
+            if (cubeIdx == -1) SetAggregateGrass(CubeController_CCV3.GrassView.CubeView);
+            TweenTo(sbsTarget, () =>
+            {
+                zoomed = true;
+                if (cubeIdx != -1) SetAggregateGrass(CubeController_CCV3.GrassView.Hidden);   // another cube is in focus
+            });
             return;
         }
 
@@ -137,11 +152,13 @@ public class CameraController_CCV3 : CameraController
         Transform target = (cubeIdx == -1) ? aggregateAnchor
                           : (cubeAnchors != null && cubeIdx >= 0 && cubeIdx < cubeAnchors.Length ? cubeAnchors[cubeIdx] : null);
 
+        if (cubeIdx == -1) SetAggregateGrass(CubeController_CCV3.GrassView.CubeView);
         TweenTo(target, () =>
         {
             zoomed = true;
             if (!GameController.Instance.sideBySideMode)
                 GameController.Instance.SetZoomOutButtonActive(true);
+            if (cubeIdx != -1) SetAggregateGrass(CubeController_CCV3.GrassView.Hidden);   // another cube is in focus
         });
 
         GameController.Instance.OnZoomedIntoCube(cubeIdx);   // point the zone graph at this cube
@@ -159,6 +176,7 @@ public class CameraController_CCV3 : CameraController
         GameController.Instance.SetImmersiveButtonActive(false);   // grey the immersive button while immersed
         zoomOutLocked = false;                                     // immersive can always step back to the cube view
         GameController.Instance.SetZoomOutButtonActive(true);      // zoom-out returns to the normal cube view
+        if (idx == -1) SetAggregateGrass(CubeController_CCV3.GrassView.Immersive);
         TweenTo(target, () => { zoomed = true; });
     }
 
@@ -174,7 +192,11 @@ public class CameraController_CCV3 : CameraController
             Transform back = (idx == -1) ? aggregateAnchor
                            : (cubeAnchors != null && idx >= 0 && idx < cubeAnchors.Length ? cubeAnchors[idx] : null);
             GameController.Instance.SetImmersiveButtonActive(true);   // offer immersive again at the cube view
-            TweenTo(back, () => { zoomed = true; });
+            TweenTo(back, () =>
+            {
+                zoomed = true;
+                if (idx == -1) SetAggregateGrass(CubeController_CCV3.GrassView.CubeView);
+            });
             return;
         }
 
@@ -187,6 +209,7 @@ public class CameraController_CCV3 : CameraController
         GameController.Instance.ForceHideModel(false);
 
         Transform target = inZoneOverview ? zoneOverviewAnchor : idleAnchor;
+        SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
         TweenTo(target, () => { zoomed = false; });
 
         if (inZoneOverview) GameController.Instance.ShowAllCubeLabels();   // back at the zone overview -> show cube names again
@@ -201,6 +224,7 @@ public class CameraController_CCV3 : CameraController
     {
         inZoneOverview = true;                 // remember: zoom-out should come back here, not idle
         GameController.Instance.SetSideByToggleActive(true);
+        SetAggregateGrass(CubeController_CCV3.GrassView.Overview);
         TweenTo(zoneOverviewAnchor, () => { zoomed = false; });
     }
 
@@ -224,6 +248,7 @@ public class CameraController_CCV3 : CameraController
         lastZoomedCubeIdx = cubeIdx;         // remember for immersive
         immersiveCubeIdx = -2;
         GameController.Instance.SetImmersiveButtonActive(true);   // this cube view offers immersive
+        SetAggregateGrass(cubeIdx == -1 ? CubeController_CCV3.GrassView.CubeView : CubeController_CCV3.GrassView.Hidden);
 
         if (!GameController.Instance.sideBySideMode)
             GameController.Instance.SetZoomOutButtonActive(true);
